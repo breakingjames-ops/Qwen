@@ -1,14 +1,14 @@
 # Qwen
 
-This repository holds a public dashboard sandbox that uses fictional data. The default branch contains this guide. The application and its tests are on [the integration branch in PR #5](https://github.com/breakingjames-ops/Qwen/pull/5). [PR #6](https://github.com/breakingjames-ops/Qwen/pull/6) builds on that branch with history and keyboard-navigation fixes. Each pull request shows its current status and base.
+This repository holds a public dashboard sandbox that uses fictional data. The application and its tests are available together in [the consolidated review candidate](https://github.com/breakingjames-ops/Qwen/pull/9), including the history and keyboard changes and the Windows checker fix.
 
 From a clone, these commands open the integration candidate and run its checks.
 
 ```sh
-git fetch origin review/qwen-batches-1-3-integrated
+git fetch origin review/verified-dashboard-stack-20261205
 git switch --detach FETCH_HEAD
 npm test
 npm run check
 ```
 
-The browser demo is in `demo/index.html`. If the checker prints a doubled Windows drive letter, [PR #8](https://github.com/breakingjames-ops/Qwen/pull/8) contains the path fix and its verification.
+The browser demo is in `demo/index.html`. The consolidated draft records the hosted browser check and offline test results.
