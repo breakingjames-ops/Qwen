@@ -13,6 +13,7 @@
 ## Verified dashboard for a rehearsal
 
 Use [the consolidated dashboard candidate](https://github.com/breakingjames-ops/Qwen/pull/9) for the local smoke test. At c7e873c96b7c8041991d68e7569cf3771e4b3f30, both local npm checks passed on Windows, and hosted Chromium verified the fictional dashboard. Check the exact head before comparing results. The IDE task itself still needs a local VS Code rehearsal.
+
 ## Three repeatable jobs
 | Job | When | Prompt | AI changes permitted? |
 | --- | --- | --- | --- |
