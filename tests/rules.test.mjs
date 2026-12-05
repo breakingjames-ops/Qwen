@@ -39,3 +39,18 @@ test("rules engine handles missing modules gracefully", () => {
   assert.equal(res.trace.length, 1);
   assert.equal(res.trace[0].matches, false);
 });
+
+test("explicit blank predicates differ from omitted predicates", () => {
+  const engine = new RulesEngine()
+    .addRule({ id: "always", moduleId: "a", action: "pin" })
+    .addRule({ id: "blank-weekday", moduleId: "a", action: "pin", when: { weekday: "" } })
+    .addRule({ id: "blank-status", moduleId: "a", action: "feature", when: { status: "" } })
+    .addRule({ id: "blank-status-on-monday", moduleId: "a", action: "feature", when: { weekday: "Monday", status: "" } })
+    .addRule({ id: "verified-on-monday", moduleId: "a", action: "feature", when: { weekday: "Monday", status: "verified" } });
+
+  const cards = [{ id: "a", status: "verified" }];
+  const matched = context => engine.evaluate(cards, context).actions.map(rule => rule.id);
+  assert.deepEqual(matched({ weekday: "Monday" }), ["always", "verified-on-monday"]);
+  assert.deepEqual(matched({ weekday: "Tuesday" }), ["always"]);
+  assert.deepEqual(matched(), ["always"]);
+});
