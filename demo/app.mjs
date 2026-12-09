@@ -47,14 +47,27 @@ function update(fn,message,focusId){
   if(commitLayout(next,message)){layouts.push(viewer,layout,{concurrencyToken:server.getLayout(viewer).token});render(focusId);}
 }
 function reorderCard(id, delta) {
-  const next = moveCard(layout, cards(), id, delta);
+  const all = cards();
+  const next = moveCard(layout, all, id, delta);
   const unchanged = next.order.length === layout.order.length &&
     next.order.every((cardId, index) => cardId === layout.order[index]);
   if (unchanged) {
     status.textContent = "Card order unchanged.";
     return;
   }
-  update(() => next, "Moved card");
+  let focusId;
+  if (!focused && !presenting && layout.mode === "split") {
+    const beforeSplit = visibleCards(all, layout).slice(0, 2);
+    const oldIndex = beforeSplit.findIndex(card => card.id === id);
+    const afterSplit = visibleCards(all, cleanLayout(next, all)).slice(0, 2);
+    const replacement = oldIndex !== -1 && !afterSplit.some(card => card.id === id)
+      ? afterSplit[oldIndex]
+      : null;
+    if (replacement) {
+      focusId = "module-" + encodeURIComponent(replacement.id) + "-" + (delta < 0 ? "earlier" : "later");
+    }
+  }
+  update(() => next, "Moved card", focusId);
 }
 function cardView(item,view="tile"){
   const controlId=action=>"module-"+encodeURIComponent(item.id)+"-"+action;

@@ -237,6 +237,30 @@ def check_presentation(browser, url):
         context.close()
 
 
+def check_split_reorder_focus(browser, url):
+    context, page, errors, external = fresh_page(browser, url)
+    try:
+        modules = page.locator("#workspace article")
+        first, second, third = [modules.nth(index).get_attribute("data-module-id") for index in range(3)]
+        page.select_option("#mode", "split")
+        page.locator(f"#module-{second}-later").focus()
+        page.keyboard.press("Enter")
+        expect(modules.nth(0)).to_have_attribute("data-module-id", first)
+        expect(modules.nth(1)).to_have_attribute("data-module-id", third)
+        expect(page.locator(f"#module-{third}-later")).to_be_focused()
+
+        boundary = page.locator(f"#module-{first}-earlier")
+        boundary.focus()
+        page.keyboard.press("Enter")
+        expect(boundary).to_be_focused()
+        page.click("#undo")
+        expect(modules.nth(1)).to_have_attribute("data-module-id", second)
+        assert_clean(errors, external)
+        passed("split reorder keeps keyboard focus on the replacement card")
+    finally:
+        context.close()
+
+
 def check_optional_storage(browser, url):
     cases = {
         "getter": "Object.defineProperty(window, 'localStorage', {get(){throw new DOMException('Synthetic storage blocked', 'SecurityError')}})",
@@ -273,6 +297,7 @@ def main():
                 url = "http://127.0.0.1:%d/demo/" % server.server_port
                 check_layouts(browser, url)
                 check_history_and_controls(browser, url)
+                check_split_reorder_focus(browser, url)
                 check_presentation(browser, url)
                 check_optional_storage(browser, url)
             finally:
