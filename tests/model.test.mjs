@@ -62,6 +62,27 @@ test("move, hide, resize and restore preserve others",()=>{
   l=toggleCard(l,a,id);l=cycleSpan(l,a,id);
   assert.equal(l.spans[id],2);assert.equal(visibleCards(a,l).some(c=>c.id===id),true);
 });
+test("moveCard skips hidden neighbors, preserves hidden positions, and ignores hidden or boundary targets",()=>{
+  const base=cleanLayout({mode:"split"},a);
+  const [c0,c1,c2,c3]=base.order;
+  let l=toggleCard(base,a,c1);
+  l=moveCard(l,a,c0,1);
+  assert.deepEqual(l.order.slice(0,4),[c2,c1,c0,c3]);
+  assert.deepEqual(visibleCards(a,l).slice(0,3).map(c=>c.id),[c2,c0,c3]);
+  l=moveCard(l,a,c0,1);
+  assert.deepEqual(l.order.slice(0,4),[c2,c1,c3,c0]);
+  assert.deepEqual(visibleCards(a,l).slice(0,3).map(c=>c.id),[c2,c3,c0]);
+  l=moveCard(l,a,c0,-2);
+  assert.deepEqual(l.order.slice(0,4),[c0,c1,c3,c2]);
+  assert.deepEqual(moveCard(l,a,c0,0),l);
+  assert.deepEqual(moveCard(l,a,c0,1.5),l);
+  const leadingHidden=toggleCard(cleanLayout(null,a),a,c0);
+  assert.deepEqual(moveCard(leadingHidden,a,c1,-1),leadingHidden);
+  assert.deepEqual(moveCard(leadingHidden,a,c0,1),leadingHidden);
+  const last=base.order[base.order.length-1],prev=base.order[base.order.length-2];
+  const trailingHidden=toggleCard(cleanLayout(null,a),a,last);
+  assert.deepEqual(moveCard(trailingHidden,a,prev,1),trailingHidden);
+});
 test("all layouts handle zero, one, and fifty modules",()=>{
   for (const n of [0,1,50,51]){let cards=Array.from({length:n},(_,i)=>({id:"c"+i,title:"Demo "+i}));
     const l=cleanLayout({mode:"mosaic"},cards);assert.equal(visibleCards(cards,l).length,n);assert.equal(new Set(l.order).size,n);}

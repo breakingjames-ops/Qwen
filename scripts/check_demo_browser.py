@@ -147,6 +147,57 @@ def check_history_and_controls(browser, url):
         page.click("#undo")
         expect(page.locator("#mode")).to_have_value("mosaic")
         passed("demo history survives reload and remains undoable")
+
+        page.click("#reset")
+        first_id, second_id, third_id, fourth_id = [
+            page.locator("#workspace article").nth(index).get_attribute("data-module-id")
+            for index in range(4)
+        ]
+        page.click(f"#module-{first_id}-hide")
+        page.click(f"#module-{third_id}-hide")
+        page.locator(f"#module-{second_id}-later").focus()
+        page.keyboard.press("Enter")
+        expect(page.locator("#workspace article").nth(0)).to_have_attribute("data-module-id", fourth_id)
+        expect(page.locator("#workspace article").nth(1)).to_have_attribute("data-module-id", second_id)
+        expect(page.locator(f"#module-{second_id}-later")).to_be_focused()
+        expect(page.locator("#status")).to_contain_text("Moved card")
+
+        page.locator(f"#module-{fourth_id}-earlier").focus()
+        page.keyboard.press("Enter")
+        expect(page.locator("#workspace article").nth(0)).to_have_attribute("data-module-id", fourth_id)
+        expect(page.locator("#workspace article").nth(1)).to_have_attribute("data-module-id", second_id)
+        expect(page.locator(f"#module-{fourth_id}-earlier")).to_be_focused()
+        expect(page.locator("#status")).not_to_contain_text("Moved card")
+
+        page.click("#showHidden")
+        for index, module_id in enumerate([first_id, fourth_id, third_id, second_id]):
+            expect(page.locator("#workspace article").nth(index)).to_have_attribute("data-module-id", module_id)
+
+        page.click("#undo")
+        expect(page.locator("#workspace article").nth(0)).to_have_attribute("data-module-id", fourth_id)
+        expect(page.locator("#workspace article").nth(1)).to_have_attribute("data-module-id", second_id)
+        page.click("#undo")
+        expect(page.locator("#workspace article").nth(0)).to_have_attribute("data-module-id", second_id)
+        expect(page.locator("#workspace article").nth(1)).to_have_attribute("data-module-id", fourth_id)
+        page.click("#undo")
+        page.click("#undo")
+        for index, module_id in enumerate([first_id, second_id, third_id, fourth_id]):
+            expect(page.locator("#workspace article").nth(index)).to_have_attribute("data-module-id", module_id)
+
+        page.select_option("#mode", "split")
+        page.click(f"#module-{second_id}-hide")
+        page.locator(f"#module-{first_id}-later").focus()
+        page.keyboard.press("Enter")
+        expect(page.locator("#workspace article").nth(0)).to_have_attribute("data-module-id", third_id)
+        expect(page.locator("#workspace article").nth(1)).to_have_attribute("data-module-id", first_id)
+        expect(page.locator(f"#module-{first_id}-later")).to_be_focused()
+        page.keyboard.press("Enter")
+        expect(page.locator("#workspace article").nth(0)).to_have_attribute("data-module-id", third_id)
+        expect(page.locator("#workspace article").nth(1)).to_have_attribute("data-module-id", fourth_id)
+        page.click("#showHidden")
+        expect(page.locator("#workspace article").nth(0)).to_have_attribute("data-module-id", third_id)
+        expect(page.locator("#workspace article").nth(1)).to_have_attribute("data-module-id", second_id)
+        passed("visible reorder skips hidden cards, boundary is a no-op, and undo restores order")
         assert_clean(errors, external)
     finally:
         context.close()

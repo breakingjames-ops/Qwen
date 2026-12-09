@@ -46,6 +46,16 @@ function update(fn,message,focusId){
   const next=fn(layout);
   if(commitLayout(next,message)){layouts.push(viewer,layout,{concurrencyToken:server.getLayout(viewer).token});render(focusId);}
 }
+function reorderCard(id, delta) {
+  const next = moveCard(layout, cards(), id, delta);
+  const unchanged = next.order.length === layout.order.length &&
+    next.order.every((cardId, index) => cardId === layout.order[index]);
+  if (unchanged) {
+    status.textContent = "Card order unchanged.";
+    return;
+  }
+  update(() => next, "Moved card");
+}
 function cardView(item,view="tile"){
   const controlId=action=>"module-"+encodeURIComponent(item.id)+"-"+action;
   const section=make("article","module");section.dataset.moduleId=item.id;
@@ -56,8 +66,8 @@ function cardView(item,view="tile"){
   const controls=make("div","card-controls");
   if(view!=="presentation") {
     controls.append(button("Open",()=>{focusReturnId=controlId("open");focused=item.id;presenting=false;render("focus-back");},"",controlId("open"),"Open "+item.title));
-    controls.append(button("←",()=>update(x=>moveCard(x,cards(),item.id,-1),"Moved card"),"iconbtn",controlId("earlier"),"Move "+item.title+" earlier"));
-    controls.append(button("→",()=>update(x=>moveCard(x,cards(),item.id,1),"Moved card"),"iconbtn",controlId("later"),"Move "+item.title+" later"));
+    controls.append(button("←",()=>reorderCard(item.id,-1),"iconbtn",controlId("earlier"),"Move "+item.title+" earlier"));
+    controls.append(button("→",()=>reorderCard(item.id,1),"iconbtn",controlId("later"),"Move "+item.title+" later"));
     controls.append(button("Size",()=>update(x=>cycleSpan(x,cards(),item.id),"Changed span"),"",controlId("size"),"Change size of "+item.title));
     controls.append(button("Hide",()=>update(x=>toggleCard(x,cards(),item.id),"Hidden card","showHidden"),"",controlId("hide"),"Hide "+item.title));
     section.append(controls);

@@ -49,8 +49,18 @@ export function visibleCards(cards, layout) {
 
 export function moveCard(layout, cards, id, delta) {
   const next = cleanLayout(layout, cards);
-  const i = next.order.indexOf(id), j = i + delta;
-  if (i >= 0 && j >= 0 && j < next.order.length) [next.order[i], next.order[j]] = [next.order[j], next.order[i]];
+  if (!Number.isInteger(delta) || delta === 0) return next;
+  const hidden = new Set(next.hidden);
+  const visibleIndices = [];
+  for (let idx = 0; idx < next.order.length; idx++) {
+    if (!hidden.has(next.order[idx])) visibleIndices.push(idx);
+  }
+  const from = visibleIndices.findIndex(idx => next.order[idx] === id);
+  const to = from + delta;
+  if (from >= 0 && to >= 0 && to < visibleIndices.length) {
+    const i = visibleIndices[from], j = visibleIndices[to];
+    [next.order[i], next.order[j]] = [next.order[j], next.order[i]];
+  }
   return next;
 }
 
