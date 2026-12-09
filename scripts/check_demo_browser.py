@@ -80,6 +80,76 @@ def check_layouts(browser, url):
             context.close()
 
 
+def check_fifty_plus_modules(browser, url):
+    origin = url.rsplit("/demo/", 1)[0] + "/"
+    total, filtered = 64, 59
+    addon = (
+        '\nfixtureModules.push(...Array.from({length:52},(_,i)=>({id:`stress${i+1}`,kind:"task_summary",title:`Stress ${i+1}`,'
+        'group:["Home","Planning","Projects","Wellness"][i%4],nextAction:`Review ${i+1}`,summary:`Synthetic card ${i+1}`,'
+        'status:"verified",dueAt:null,verifiedAt:"2099-01-01T00:00:00Z",validUntil:null,presentationEligible:true,span:1,'
+        'allowedViewers:i<4?["designer-one"]:["designer-one","designer-two"]})));\n'
+    )
+    def assert_bounds(page, label, width, mode):
+        bounds = page.evaluate("() => ({v: innerWidth, w: document.documentElement.scrollWidth, c: [...document.querySelectorAll('#workspace article')].map(e => { const r = e.getBoundingClientRect(); return [r.left, r.right, r.width, r.height]; })})")
+        assert bounds["w"] <= bounds["v"] + 1, (label, mode, bounds["w"])
+        assert all(
+            left >= -1 and right <= width + 1 and card_width > 150 and card_height > 0
+            for left, right, card_width, card_height in bounds["c"]
+        ), (label, mode, bounds["c"])
+    for label, width, height in [("desktop", 1366, 768), ("mobile", 390, 844)]:
+        context = browser.new_context(viewport={"width": width, "height": height}, reduced_motion="reduce")
+        page = context.new_page()
+        errors, external = [], []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        def handle_route(route):
+            req_url = route.request.url
+            if not req_url.startswith(origin):
+                external.append(req_url)
+                return route.abort()
+            if req_url.split("?", 1)[0] == origin + "src/fixtures.mjs":
+                resp = route.fetch(max_redirects=0)
+                hdrs = {k: v for k, v in resp.headers.items() if k.lower() != "content-length"}
+                return route.fulfill(status=resp.status, headers=hdrs, body=resp.text() + addon if resp.status == 200 else resp.body())
+            route.continue_()
+        try:
+            context.route("**/*", handle_route)
+            page.goto(url, wait_until="networkidle")
+            for mode in ["equal", "grouped", "featured", "split", "mosaic"]:
+                page.select_option("#mode", mode)
+                expect(page.locator("#workspace article")).to_have_count(2 if mode == "split" else total)
+                assert_bounds(page, label, width, mode)
+                passed(f"stress {label} {mode} layout")
+            if label == "desktop":
+                page.screenshot(path=str(ARTIFACTS / "stress-desktop-mosaic.png"))
+                page.select_option("#viewer", "designer-two")
+                expect(page.locator("#mode")).to_have_value("equal")
+                expect(page.locator("#workspace article")).to_have_count(filtered)
+                expect(page.locator('[data-module-id="notes"], [data-module-id="stress1"]')).to_have_count(0)
+                expect(page.locator('[data-module-id="groceries"], [data-module-id="stress5"]')).to_have_count(2)
+                page.select_option("#viewer", "designer-one")
+                expect(page.locator("#mode")).to_have_value("mosaic")
+                expect(page.locator("#workspace article")).to_have_count(total)
+                passed("stress viewer filtering")
+            idx = page.locator("#workspace article").evaluate_all("els => els.map(e => e.dataset.moduleId)").index("stress40")
+            page.locator("#module-stress40-later").focus()
+            page.keyboard.press("Enter")
+            expect(page.locator("#workspace article").nth(idx + 1)).to_have_attribute("data-module-id", "stress40")
+            expect(page.locator("#module-stress40-later")).to_be_focused()
+            page.click("#module-stress40-size")
+            expect(page.locator('[data-module-id="stress40"]')).to_have_class(re.compile(r"span-2"))
+            expect(page.locator("#module-stress40-size")).to_be_focused()
+            assert_bounds(page, label, width, "mosaic-resized")
+            page.click("#module-stress40-hide")
+            expect(page.locator('[data-module-id="stress40"]')).to_have_count(0)
+            expect(page.locator("#showHidden")).to_be_focused()
+            page.click("#showHidden")
+            expect(page.locator("#workspace article")).to_have_count(total)
+            passed(f"stress {label} rebuild focus")
+            assert_clean(errors, external)
+        finally:
+            context.close()
+
+
 def check_history_and_controls(browser, url):
     context, page, errors, external = fresh_page(browser, url)
     try:
@@ -221,6 +291,7 @@ def main():
                 result["browser_version"] = browser.version
                 url = "http://127.0.0.1:%d/demo/" % server.server_port
                 check_layouts(browser, url)
+                check_fifty_plus_modules(browser, url)
                 check_history_and_controls(browser, url)
                 check_presentation(browser, url)
                 check_optional_storage(browser, url)
