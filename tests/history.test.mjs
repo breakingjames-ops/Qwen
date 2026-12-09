@@ -79,3 +79,44 @@ test("a one-entry restored history retains the selection independently for each 
   assert.equal(reloaded.getState("one").layout.step, 9);
   assert.equal(reloaded.getState("two").layout.step, 1);
 });
+
+test("skips corrupt viewer history while retaining healthy viewer across reload", () => {
+  const storage = {
+    data: JSON.stringify({
+      corrupt: {
+        history: [
+          { layout: { mode: "a" }, token: null, at: "2026-01-01T00:00:00.000Z" },
+          null,
+          { layout: { mode: "c" }, token: null, at: "2026-01-01T00:00:01.000Z" },
+        ],
+        index: 2,
+      },
+      healthy: {
+        history: [
+          { layout: { mode: "equal" }, token: "t1", at: "2026-01-01T00:00:00.000Z" },
+          { layout: { mode: "mosaic" }, meta: "keep" },
+          { layout: { mode: "stack" } },
+        ],
+        index: 1,
+      },
+    }),
+    getItem() { return this.data; },
+    setItem(_key, value) { this.data = value; },
+  };
+  const restored = new LayoutStateManager({ storage });
+  assert.equal(restored.getState("corrupt"), null);
+  assert.equal(restored.undo("corrupt"), null);
+  assert.equal(restored.redo("corrupt"), null);
+  assert.equal(restored.getState("healthy").layout.mode, "mosaic");
+  assert.equal(restored.getState("healthy").meta, "keep");
+  assert.equal(restored.undo("healthy").layout.mode, "equal");
+  assert.equal(restored.redo("healthy").layout.mode, "mosaic");
+  assert.equal(restored.redo("healthy").layout.mode, "stack");
+  assert.equal(restored.undo("healthy").layout.mode, "mosaic");
+  const reloaded = new LayoutStateManager({ storage });
+  assert.equal(reloaded.getState("corrupt"), null);
+  assert.equal(reloaded.getState("healthy").layout.mode, "mosaic");
+  assert.equal(reloaded.undo("healthy").layout.mode, "equal");
+  assert.equal(reloaded.redo("healthy").layout.mode, "mosaic");
+  assert.equal(reloaded.redo("healthy").layout.mode, "stack");
+});
