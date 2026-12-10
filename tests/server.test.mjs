@@ -1,8 +1,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { MockServer } from "../src/mock-server.mjs";
+import { projectForViewer } from "../src/model.mjs";
 
 const now = new Date("2026-11-02T12:00:00Z");
+
+test("mock and model agree on ISO dates, epoch milliseconds, and invalid expiry", () => {
+  for (const [validUntil, expected] of [
+    [Number(now) + 1, "verified"], [new Date(Number(now) + 1).toISOString(), "verified"],
+    [Number(now), "stale"], [now.toISOString(), "stale"], [0, "stale"],
+    [null, "verified"], [undefined, "verified"], ["", "stale"], ["invalid", "stale"],
+    [true, "stale"], [Infinity, "stale"],
+  ]) {
+    const record = { id: "test", title: "Sample", allowedViewers: ["v1"], status: "verified", validUntil };
+    const [mock] = new MockServer({ now: () => now }).ingest(record).getProjection("v1");
+    const [model] = projectForViewer([record], "v1", now);
+    assert.equal(mock.status, expected, String(validUntil));
+    assert.equal(model.status, expected, String(validUntil));
+  }
+});
 
 test("server filters unauthorized fields at projection boundary", () => {
   const server = new MockServer({ now: () => now });

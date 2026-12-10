@@ -2,6 +2,37 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { LayoutStateManager } from "../src/history.mjs";
 
+test("failed persistence leaves the previous durable history intact and clears on recovery", () => {
+  let durable = null, failing = false, writes = 0;
+  const storage = {
+    getItem() { return durable; },
+    setItem(_key, value) {
+      writes++;
+      if (failing) throw Error("Synthetic quota exceeded");
+      durable = value;
+    },
+  };
+  const history = new LayoutStateManager({ storage });
+  history.push("viewer", { mode: "equal" });
+  assert.equal(history.hasUnpersistedChanges, false);
+  failing = true;
+  assert.equal(history.push("viewer", { mode: "mosaic" }).layout.mode, "mosaic");
+  assert.equal(history.hasUnpersistedChanges, true);
+  assert.equal(history.undo("viewer").layout.mode, "equal");
+  assert.equal(history.undo("viewer"), null);
+  assert.equal(history.hasUnpersistedChanges, true);
+  assert.equal(history.redo("viewer").layout.mode, "mosaic");
+  const beforeReset = writes;
+  history.push("viewer", { mode: "grouped" }, { replaceHistory: true });
+  assert.equal(writes, beforeReset + 1);
+  assert.equal(history.undo("viewer"), null);
+  assert.equal(new LayoutStateManager({ storage }).getState("viewer").layout.mode, "equal");
+  failing = false;
+  history.push("viewer", { mode: "split" });
+  assert.equal(history.hasUnpersistedChanges, false);
+  assert.equal(new LayoutStateManager({ storage }).getState("viewer").layout.mode, "split");
+});
+
 test("state manager supports undo/redo and reset", () => {
   const mgr = new LayoutStateManager();
   mgr.push("v1", { mode: "equal" });

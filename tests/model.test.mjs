@@ -4,6 +4,15 @@ import {projectForViewer, cleanLayout, visibleCards, moveCard, toggleCard, cycle
 import {fixtureModules, demoRules} from "../src/fixtures.mjs";
 const now = new Date("2026-11-02T12:00:00Z");
 const a = projectForViewer(fixtureModules,"designer-one",now);
+
+test("attention sorts valid epoch dates first and preserves the order of unknown dates", () => {
+  const input = [["missing", null], ["invalid", "bad"], ["future", Number(now) + 1000],
+    ["epoch", 0], ["epoch-iso", "1970-01-01T00:00:00.000Z"], ["empty", ""]];
+  const cards = input.map(([id, dueAt]) => ({ id, dueAt, status: "verified", nextAction: "Synthetic action" }));
+  const result = needsAttention(cards, now);
+  assert.deepEqual(result.map(card => card.id), ["epoch", "epoch-iso", "future", "missing", "invalid", "empty"]);
+  assert.deepEqual(result.map(card => card.urgency), ["overdue", "overdue", "upcoming", "upcoming", "upcoming", "upcoming"]);
+});
 test("unauthorized subject gets no modules",()=>assert.deepEqual(projectForViewer(fixtureModules,"unknown",now),[]));
 test("viewer separation enforced before projection",()=>{
   const b=projectForViewer(fixtureModules,"designer-two",now);

@@ -1,7 +1,7 @@
 // Isolated, in-memory policy demonstration. Not real authentication or persistence.
 import { SAFE_SUMMARY_FIELDS } from "./registry.mjs";
+import { timestamp } from "./model.mjs";
 const clone = value => structuredClone(value);
-function timestamp(value) { const n=Date.parse(value); return Number.isFinite(n)?n:NaN; }
 export class MockServer {
   constructor({now=()=>new Date()}={}){
     this._now=now;this._store=new Map();this._revocations=new Set();this._grants=new Map();
@@ -26,7 +26,7 @@ export class MockServer {
   }
   getProjection(viewerId,{now}={}){
     if(typeof viewerId!=="string"||!viewerId)return Object.freeze([]);
-    const instant=now===undefined?Number(new Date(this._now())):Number(new Date(now));
+    const instant=timestamp(now===undefined?this._now():now);
     if(!Number.isFinite(instant))return Object.freeze([]);
     const output=[];
     for(const id of this._grants.get(viewerId)??[]){
@@ -35,7 +35,8 @@ export class MockServer {
       if(!raw?.allowedViewers?.includes(viewerId))continue;
       const safe=Object.fromEntries(SAFE_SUMMARY_FIELDS.filter(k=>Object.hasOwn(raw,k)).map(k=>[k,clone(raw[k])]));
       if(typeof safe.id!=="string"||typeof safe.title!=="string")continue;
-      if(safe.validUntil!=null && (!Number.isFinite(timestamp(safe.validUntil))||timestamp(safe.validUntil)<=instant)){
+      const expiry=safe.validUntil==null?null:timestamp(safe.validUntil);
+      if(expiry!==null && (!Number.isFinite(expiry)||expiry<=instant)){
         safe.summary="Source expired; verification required.";safe.nextAction="";safe.status="stale";safe.dueAt=null;
       }
       output.push(Object.freeze(safe));
