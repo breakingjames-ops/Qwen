@@ -2,6 +2,37 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { LayoutStateManager } from "../src/history.mjs";
 
+test("failed persistence leaves the previous durable history intact and clears on recovery", () => {
+  let durable = null, failing = false, writes = 0;
+  const storage = {
+    getItem() { return durable; },
+    setItem(_key, value) {
+      writes++;
+      if (failing) throw Error("Synthetic quota exceeded");
+      durable = value;
+    },
+  };
+  const history = new LayoutStateManager({ storage });
+  history.push("viewer", { mode: "equal" });
+  assert.equal(history.hasUnpersistedChanges, false);
+  failing = true;
+  assert.equal(history.push("viewer", { mode: "mosaic" }).layout.mode, "mosaic");
+  assert.equal(history.hasUnpersistedChanges, true);
+  assert.equal(history.undo("viewer").layout.mode, "equal");
+  assert.equal(history.undo("viewer"), null);
+  assert.equal(history.hasUnpersistedChanges, true);
+  assert.equal(history.redo("viewer").layout.mode, "mosaic");
+  const beforeReset = writes;
+  history.push("viewer", { mode: "grouped" }, { replaceHistory: true });
+  assert.equal(writes, beforeReset + 1);
+  assert.equal(history.undo("viewer"), null);
+  assert.equal(new LayoutStateManager({ storage }).getState("viewer").layout.mode, "equal");
+  failing = false;
+  history.push("viewer", { mode: "split" });
+  assert.equal(history.hasUnpersistedChanges, false);
+  assert.equal(new LayoutStateManager({ storage }).getState("viewer").layout.mode, "split");
+});
+
 test("state manager supports undo/redo and reset", () => {
   const mgr = new LayoutStateManager();
   mgr.push("v1", { mode: "equal" });
@@ -78,4 +109,45 @@ test("a one-entry restored history retains the selection independently for each 
   const reloaded = new LayoutStateManager({ maxHistory: 1, storage });
   assert.equal(reloaded.getState("one").layout.step, 9);
   assert.equal(reloaded.getState("two").layout.step, 1);
+});
+
+test("skips corrupt viewer history while retaining healthy viewer across reload", () => {
+  const storage = {
+    data: JSON.stringify({
+      corrupt: {
+        history: [
+          { layout: { mode: "a" }, token: null, at: "2026-01-01T00:00:00.000Z" },
+          null,
+          { layout: { mode: "c" }, token: null, at: "2026-01-01T00:00:01.000Z" },
+        ],
+        index: 2,
+      },
+      healthy: {
+        history: [
+          { layout: { mode: "equal" }, token: "t1", at: "2026-01-01T00:00:00.000Z" },
+          { layout: { mode: "mosaic" }, meta: "keep" },
+          { layout: { mode: "stack" } },
+        ],
+        index: 1,
+      },
+    }),
+    getItem() { return this.data; },
+    setItem(_key, value) { this.data = value; },
+  };
+  const restored = new LayoutStateManager({ storage });
+  assert.equal(restored.getState("corrupt"), null);
+  assert.equal(restored.undo("corrupt"), null);
+  assert.equal(restored.redo("corrupt"), null);
+  assert.equal(restored.getState("healthy").layout.mode, "mosaic");
+  assert.equal(restored.getState("healthy").meta, "keep");
+  assert.equal(restored.undo("healthy").layout.mode, "equal");
+  assert.equal(restored.redo("healthy").layout.mode, "mosaic");
+  assert.equal(restored.redo("healthy").layout.mode, "stack");
+  assert.equal(restored.undo("healthy").layout.mode, "mosaic");
+  const reloaded = new LayoutStateManager({ storage });
+  assert.equal(reloaded.getState("corrupt"), null);
+  assert.equal(reloaded.getState("healthy").layout.mode, "mosaic");
+  assert.equal(reloaded.undo("healthy").layout.mode, "equal");
+  assert.equal(reloaded.redo("healthy").layout.mode, "mosaic");
+  assert.equal(reloaded.redo("healthy").layout.mode, "stack");
 });

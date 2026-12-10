@@ -2,15 +2,20 @@
 export const MODES = Object.freeze(["equal", "mosaic", "grouped", "featured", "split"]);
 const SAFE_FIELDS = Object.freeze(["id", "kind", "title", "group", "summary", "nextAction", "status", "dueAt", "verifiedAt", "validUntil", "presentationEligible", "span"]);
 
+export function timestamp(value) {
+  if (typeof value === "number" || typeof value === "string") return new Date(value).getTime();
+  return value instanceof Date ? value.getTime() : NaN;
+}
+
 export function projectForViewer(records, viewer, now = new Date()) {
   if (!Array.isArray(records) || typeof viewer !== "string" || !viewer) return [];
-  const instant = Number(new Date(now));
+  const instant = timestamp(now);
   if (!Number.isFinite(instant)) return [];
   return records.flatMap(record => {
     if (!record || !Array.isArray(record.allowedViewers) || !record.allowedViewers.includes(viewer) || record.revoked === true) return [];
     const safe = Object.fromEntries(SAFE_FIELDS.filter(field => Object.hasOwn(record, field)).map(field => [field, record[field]]));
     if (typeof safe.id !== "string" || typeof safe.title !== "string") return [];
-    const expiry = safe.validUntil == null ? null : Number(new Date(safe.validUntil));
+    const expiry = safe.validUntil == null ? null : timestamp(safe.validUntil);
     if (expiry !== null && (!Number.isFinite(expiry) || expiry <= instant)) {
       safe.summary = "Source expired; verification required.";
       safe.nextAction = "";
@@ -68,10 +73,14 @@ export function cycleSpan(layout, cards, id) {
 }
 
 export function needsAttention(cards, at = new Date()) {
-  const stamp = Number(new Date(at));
+  const stamp = timestamp(at);
   return cards.filter(card => card.status === "verified" && typeof card.nextAction === "string" && card.nextAction.length > 0)
-    .map(card => ({ ...card, urgency: card.dueAt && Number(new Date(card.dueAt)) < stamp ? "overdue" : "upcoming" }))
-    .sort((a,b) => (Number(new Date(a.dueAt ?? "9999-01-01")) || Infinity) - (Number(new Date(b.dueAt ?? "9999-01-01")) || Infinity));
+    .map(card => {
+      const due = timestamp(card.dueAt);
+      return { card, due: Number.isFinite(due) ? due : Infinity };
+    })
+    .sort((a, b) => a.due === b.due ? 0 : a.due - b.due)
+    .map(({ card, due }) => ({ ...card, urgency: due < stamp ? "overdue" : "upcoming" }));
 }
 
 export function defaultLayout(cards) {

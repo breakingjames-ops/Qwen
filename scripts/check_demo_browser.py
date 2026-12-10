@@ -197,13 +197,38 @@ def check_optional_storage(browser, url):
         try:
             if label == "getter":
                 expect(page.locator("#status")).to_contain_text("Browser storage is unavailable")
+            if label == "write":
+                expect(page.locator("#status")).to_contain_text("not saved in browser storage")
             page.select_option("#mode", "mosaic")
             page.click("#undo")
             expect(page.locator("#mode")).to_have_value("equal")
+            if label == "write":
+                expect(page.locator("#status")).to_contain_text("not saved in browser storage")
             assert_clean(errors, external)
             passed("usable in-memory demo when storage " + label + " fails")
         finally:
             context.close()
+
+
+def check_storage_recovery(browser, url):
+    context, page, errors, external = fresh_page(browser, url)
+    try:
+        page.evaluate("""() => {
+            Storage.prototype.setItem = () => { throw new DOMException('Synthetic quota', 'QuotaExceededError'); };
+        }""")
+        page.select_option("#mode", "mosaic")
+        expect(page.locator("#mode")).to_have_value("mosaic")
+        expect(page.locator("#status")).to_contain_text("may be lost after reload")
+        page.reload(wait_until="networkidle")
+        expect(page.locator("#mode")).to_have_value("equal")
+        page.select_option("#mode", "grouped")
+        expect(page.locator("#status")).not_to_contain_text("may be lost after reload")
+        page.reload(wait_until="networkidle")
+        expect(page.locator("#mode")).to_have_value("grouped")
+        assert_clean(errors, external)
+        passed("failed storage write warns, reload keeps prior layout, and recovered storage saves")
+    finally:
+        context.close()
 
 
 def main():
@@ -224,6 +249,7 @@ def main():
                 check_history_and_controls(browser, url)
                 check_presentation(browser, url)
                 check_optional_storage(browser, url)
+                check_storage_recovery(browser, url)
             finally:
                 browser.close()
         result["passed"] = True

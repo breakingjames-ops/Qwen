@@ -29,6 +29,11 @@ const button = (label, fn, className="", id="", ariaLabel="") => {
   el.addEventListener("click",fn);return el;
 };
 function cards(){return server.getProjection(viewer);}
+function announceLayout(message){
+  const warning=!storage ? "Browser storage is unavailable. Changes are session-only."
+    : layouts.hasUnpersistedChanges ? "Changes were not saved in browser storage and may be lost after reload." : "";
+  status.textContent=[message,warning].filter(Boolean).join(" ");
+}
 function load(){
   const saved=layouts.getState(viewer);
   const initial=cleanLayout(saved?.layout,cards());
@@ -36,15 +41,18 @@ function load(){
   return initial;
 }
 let layout=load();
-function commitLayout(next,message){
+function commitLayout(next,onRejection){
   const expectedToken=server.getLayout(viewer).token;
   const result=server.saveLayout(viewer,next,{expectedToken});
-  if(!result.success){status.textContent="Save rejected: "+result.error;return false;}
-  layout=cleanLayout(next,cards());status.textContent=message+" — synthetic browser demo only.";return true;
+  if(!result.success){onRejection?.();announceLayout("Save rejected: "+result.error);return false;}
+  layout=cleanLayout(next,cards());return true;
 }
 function update(fn,message,focusId){
   const next=fn(layout);
-  if(commitLayout(next,message)){layouts.push(viewer,layout,{concurrencyToken:server.getLayout(viewer).token});render(focusId);}
+  if(commitLayout(next)){
+    layouts.push(viewer,layout,{concurrencyToken:server.getLayout(viewer).token});
+    announceLayout(message+".");render(focusId);
+  }
 }
 function cardView(item,view="tile"){
   const controlId=action=>"module-"+encodeURIComponent(item.id)+"-"+action;
@@ -125,21 +133,21 @@ function render(focusId=document.activeElement?.id){
   for(const element of document.querySelectorAll("body > header, .toolbar, #status, #attention, body > footer"))element.inert=presenting;
   if(focusId)(document.getElementById(focusId)??document.getElementById("showHidden")).focus();
 }
-selectViewer.addEventListener("change",()=>{viewer=selectViewer.value;layout=load();focused=null;presenting=false;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});status.textContent="Simulated viewer only; not a real login.";render();});
+selectViewer.addEventListener("change",()=>{viewer=selectViewer.value;layout=load();focused=null;presenting=false;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});announceLayout("Simulated viewer only; not a real login.");render();});
 selectMode.addEventListener("change",()=>{const next=selectMode.value;update(x=>({...x,mode:next}),"Changed layout mode");});
-document.getElementById("undo").addEventListener("click",()=>{
-  const value=layouts.undo(viewer);
-  if(!value){status.textContent="Nothing to undo.";return;}
-  if(!commitLayout(value.layout,"Undo")){layouts.redo(viewer);return;}render();
-});
-document.getElementById("redo").addEventListener("click",()=>{
-  const value=layouts.redo(viewer);
-  if(!value){status.textContent="Nothing to redo.";return;}
-  if(!commitLayout(value.layout,"Redo")){layouts.undo(viewer);return;}render();
-});
+function moveHistory(action, reverse, message){
+  const value=layouts[action](viewer);
+  if(!value){announceLayout("Nothing to "+action+".");return;}
+  if(commitLayout(value.layout,()=>layouts[reverse](viewer))){announceLayout(message);render();}
+}
+document.getElementById("undo").addEventListener("click",()=>moveHistory("undo","redo","Undo."));
+document.getElementById("redo").addEventListener("click",()=>moveHistory("redo","undo","Redo."));
 document.getElementById("reset").addEventListener("click",()=>{
   const next=cleanLayout(null,cards());
-  if(commitLayout(next,"Reset")){layouts.reset(viewer);layouts.push(viewer,layout,{concurrencyToken:server.getLayout(viewer).token});focused=null;presenting=false;render();}
+  if(commitLayout(next)){
+    layouts.push(viewer,layout,{concurrencyToken:server.getLayout(viewer).token,replaceHistory:true});
+    focused=null;presenting=false;announceLayout("Reset.");render();
+  }
 });
 document.getElementById("showHidden").addEventListener("click",()=>update(x=>({...x,hidden:[]}),"Restored cards"));
 document.getElementById("present").addEventListener("click",()=>{if(!window.confirm("This is a fictional UI demo, NOT a secure adult session. Show mock full-screen layout?"))return;focused=null;presenting=true;render("presentation-exit");if(document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{});});
@@ -156,4 +164,4 @@ document.addEventListener("fullscreenchange",()=>{
   if(!document.fullscreenElement&&presenting){presenting=false;render("present");}
 });
 render();
-if(!storage)status.textContent="Browser storage is unavailable. Demo changes last only until this page closes.";
+if(!storage||layouts.hasUnpersistedChanges)announceLayout("");
